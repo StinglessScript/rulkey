@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15          # Apple Silicon: the app is arm64-only
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Rul toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            toolchain/rul/target
+            ~/.cargo/registry
+          key: rul-${{ runner.os }}-${{ hashFiles('toolchain/RUL_COMMIT', 'toolchain/rul-macos.patch') }}
+
+      - name: Build Rul (pinned upstream + macOS patch)
+        run: ./toolchain/setup.sh
+
+      - name: Engine tests
+        run: ./test.sh
+
+      - name: dist/openkey.rls is up to date
+        run: |
+          python3 src/app.py build/generated.rls
+          diff -u dist/openkey.rls build/generated.rls || {
+            echo "::error::dist/openkey.rls is stale: run 'python3 src/app.py dist/openkey.rls' and commit"
+            exit 1
+          }
+
+      - name: Build app
+        run: ./build.sh --from-dist
+
+      - name: Verify bundle
+        run: |
+          codesign --verify --deep --strict "build/OpenKey Rul.app"
+          file "build/OpenKey Rul.app/Contents/MacOS/OpenKey-Rul"

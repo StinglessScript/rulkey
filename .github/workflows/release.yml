@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Rul toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            toolchain/rul/target
+            ~/.cargo/registry
+          key: rul-${{ runner.os }}-${{ hashFiles('toolchain/RUL_COMMIT', 'toolchain/rul-macos.patch') }}
+
+      - name: Build Rul
+        run: ./toolchain/setup.sh
+
+      - name: Test and build
+        run: |
+          ./test.sh
+          ./build.sh --from-dist
+
+      # Signs with a Developer ID certificate and notarizes when the secrets below exist
+      # (see docs/SIGNING.md). Without them the ad-hoc signed build from `rul bundle` is shipped.
+      - name: Sign and notarize
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: ./scripts/sign-and-package.sh
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/OpenKey-Rul-*.zip build/SHA256SUMS \
+            --title "OpenKey-Rul $GITHUB_REF_NAME" --notes-file build/RELEASE_NOTES.md
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenKey-Rul
+          path: build/OpenKey-Rul-*.zip

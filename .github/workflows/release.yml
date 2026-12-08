@@ -46,11 +46,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" build/OpenKey-Rul-*.zip build/SHA256SUMS \
-            --title "OpenKey-Rul $GITHUB_REF_NAME" --notes-file build/RELEASE_NOTES.md
+          gh release create "$GITHUB_REF_NAME" build/RulKey-*.zip build/SHA256SUMS \
+            --title "RulKey $GITHUB_REF_NAME" --notes-file build/RELEASE_NOTES.md
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OpenKey-Rul
-          path: build/OpenKey-Rul-*.zip
+          name: RulKey
+          path: build/RulKey-*.zip

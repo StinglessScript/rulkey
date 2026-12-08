@@ -1,5 +1,5 @@
 #!/bin/sh
-# Packages build/OpenKey Rul.app as build/OpenKey-Rul-<version>.zip.
+# Packages build/RulKey.app as build/RulKey-<version>.zip.
 # With Developer ID secrets in the environment it re-signs (hardened runtime), notarizes and
 # staples; otherwise it keeps the ad-hoc signature made by `rul bundle`.
 #   MACOS_CERT_P12        base64 of the exported "Developer ID Application" .p12
@@ -7,9 +7,9 @@
 #   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   notarytool credentials (app-specific password)
 set -e
 cd "$(dirname "$0")/.."
-APP="build/OpenKey Rul.app"
+APP="build/RulKey.app"
 VERSION="$(cat VERSION)"
-ZIP="build/OpenKey-Rul-$VERSION.zip"
+ZIP="build/RulKey-$VERSION.zip"
 NOTES=build/RELEASE_NOTES.md
 rm -f "$ZIP"
 
@@ -47,13 +47,13 @@ fi
   echo "Vietnamese input method for macOS (Apple Silicon, macOS 13+), written in Rul."
   echo
   if [ "$SIGNED" = 1 ]; then
-    echo "Signed with Developer ID and notarized by Apple: unzip, move **OpenKey Rul.app** to /Applications and open it."
+    echo "Signed with Developer ID and notarized by Apple: unzip, move **RulKey.app** to /Applications and open it."
   else
     echo "**This build is not notarized** (the project has no paid Apple Developer ID yet), so macOS blocks the first launch:"
     echo
-    echo "1. Unzip and move **OpenKey Rul.app** to /Applications."
+    echo "1. Unzip and move **RulKey.app** to /Applications."
     echo "2. Open it once, then go to *System Settings → Privacy & Security* and click **Open Anyway**,"
-    echo "   or run: \`xattr -dr com.apple.quarantine \"/Applications/OpenKey Rul.app\"\`"
+    echo "   or run: \`xattr -dr com.apple.quarantine \"/Applications/RulKey.app\"\`"
     echo "3. Grant *Accessibility* when asked."
     echo
     echo "Bản này chưa được Apple công chứng: giải nén, chép vào /Applications, mở một lần rồi vào"

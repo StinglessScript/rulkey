@@ -38,5 +38,5 @@ jobs:
 
       - name: Verify bundle
         run: |
-          codesign --verify --deep --strict "build/OpenKey Rul.app"
-          file "build/OpenKey Rul.app/Contents/MacOS/OpenKey-Rul"
+          codesign --verify --deep --strict "build/RulKey.app"
+          file "build/RulKey.app/Contents/MacOS/RulKey"

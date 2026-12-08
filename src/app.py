@@ -1,7 +1,7 @@
-"""Builds build/openkey.rls: the OpenKey-Rul menu-bar input method for macOS.
+"""Builds build/openkey.rls: the RulKey menu-bar input method for macOS.
 
     python3 src/app.py build/openkey.rls
-    rul bundle build/openkey.rls --name "OpenKey Rul" --id io.github.stinglessscript.openkey-rul --agent
+    rul bundle build/openkey.rls --name "RulKey" --id io.github.stinglessscript.openkey-rul --agent
 
 Architecture (all of it compiled from Rul):
   * a CGEventTap on the session event stream calls `on_event`, a Rul function exported as a
@@ -58,9 +58,9 @@ TEXTS = {
     "V": "V", "E": "E", "empty": "", "q": "q",
     "viet": "Gõ Tiếng Việt   (⌥Z)", "telex": "Kiểu gõ Telex", "vni": "Kiểu gõ VNI",
     "modern": "Đặt dấu kiểu mới (oà, uý)", "bfix": "Sửa lỗi gợi ý trình duyệt",
-    "login": "Khởi động cùng macOS", "about": f"OpenKey-Rul {VERSION} — viết bằng Rul",
-    "perm": "Cần quyền Trợ năng (Accessibility)…", "quit": "Thoát OpenKey-Rul",
-    "tip": "OpenKey-Rul: bộ gõ Tiếng Việt", "defmode": "kCFRunLoopDefaultMode",
+    "login": "Khởi động cùng macOS", "about": f"RulKey {VERSION} — viết bằng Rul",
+    "perm": "Cần quyền Trợ năng (Accessibility)…", "quit": "Thoát RulKey",
+    "tip": "RulKey: bộ gõ Tiếng Việt", "defmode": "kCFRunLoopDefaultMode",
     "trackmode": "NSEventTrackingRunLoopMode", "modalmode": "NSModalPanelRunLoopMode", "axprompt": "AXTrustedCheckOptionPrompt",
     "axurl": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "k_method": "OpenKeyRulInputMethod", "k_off": "OpenKeyRulVietOff", "k_old": "OpenKeyRulOldTone",
@@ -70,7 +70,7 @@ ITEMS = ["viet", "telex", "vni", "modern", "bfix", "login", "perm", "quit"]
 
 
 def build():
-    p = Program(caps="STDIO|FFI|DIVERGE", header="# OpenKey-Rul — Vietnamese input method for macOS, written in Rul")
+    p = Program(caps="STDIO|FFI|DIVERGE", header="# RulKey — Vietnamese input method for macOS, written in Rul")
     p.use_string_table()
     E = build_engine(p)
     ST, NEW = E["ST"], E["NEW"]

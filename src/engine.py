@@ -1,4 +1,4 @@
-"""OpenKey-Rul Vietnamese input engine (Telex + VNI), written in the rulc DSL.
+"""RulKey Vietnamese input engine (Telex + VNI), written in the rulc DSL.
 
 The current word is kept as an array of composed characters (region BUF), one i64 each:
 

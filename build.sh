@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds OpenKey-Rul: Python (tools/rulc.py) generates Rul assembly, the Rul toolchain compiles
+# Builds RulKey: Python (tools/rulc.py) generates Rul assembly, the Rul toolchain compiles
 # it to an arm64 Mach-O and bundles + ad-hoc signs the .app.
 #   ./build.sh                 # regenerate build/openkey.rls from src/*.py, then compile
 #   ./build.sh --from-dist     # compile the checked-in dist/openkey.rls (no Python needed)
@@ -19,6 +19,7 @@ if [ "$1" = "--from-dist" ]; then
 else
   python3 src/app.py build/openkey.rls
 fi
-"$RUL" bundle build/openkey.rls --name "OpenKey Rul" --id io.github.stinglessscript.openkey-rul \
+"$RUL" bundle build/openkey.rls --name "RulKey" --id io.github.stinglessscript.openkey-rul \
+  --icon assets/AppIcon.icns \
   --version "$VERSION" --agent -o build
-echo "-> build/OpenKey Rul.app"
+echo "-> build/RulKey.app"

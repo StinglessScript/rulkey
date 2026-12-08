@@ -14,7 +14,7 @@ from engine import build_engine, S_METHOD, S_MODERN, S_BS, S_OUTLEN, S_NEWLEN, V
 
 
 def build():
-    p = Program(caps="STDIO|DIVERGE", header="# OpenKey-Rul engine test harness")
+    p = Program(caps="STDIO|DIVERGE", header="# RulKey engine test harness")
     E = build_engine(p)
     ST, NEW = E["ST"], E["NEW"]
     IN = p.region("stdin", "u8", 4096, io="input")

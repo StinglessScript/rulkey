@@ -1,9 +1,11 @@
-# OpenKey-Rul
+# RulKey
+
+<img src="assets/AppIcon.png" width="128" align="right" alt="RulKey icon">
 
 **Vietnamese input method for macOS, written in [Rul](https://rul-lang.org/).**
 A from-scratch rewrite of [OpenKey](https://github.com/tuyenvm/OpenKey) whose whole app (the
 Telex/VNI engine, the keyboard event tap and the menu bar UI) compiles to one ~80 KB arm64
-Mach-O binary. No Objective-C, Swift or C.
+Mach-O binary. No Objective-C, Swift or C. (Formerly *OpenKey-Rul*.)
 
 [Tiếng Việt bên dưới ↓](#tiếng-việt)
 
@@ -12,13 +14,13 @@ License: GPL-3.0 · Apple Silicon · macOS 11+ (login item needs macOS 13+)
 
 ## Install
 
-1. Download `OpenKey-Rul-<version>.zip` from [Releases](https://github.com/StinglessScript/openkey-rul/releases),
-   unzip it and move **OpenKey Rul.app** to `/Applications`.
+1. Download `RulKey-<version>.zip` from [Releases](https://github.com/StinglessScript/openkey-rul/releases),
+   unzip it and move **RulKey.app** to `/Applications`.
 2. Release builds are **not notarized yet** (that needs a paid Apple Developer ID, see
    [docs/SIGNING.md](docs/SIGNING.md)), so macOS blocks the first launch. Open the app once, then
    click **Open Anyway** in *System Settings → Privacy & Security*, or run:
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/OpenKey Rul.app"
+   xattr -dr com.apple.quarantine "/Applications/RulKey.app"
    ```
 3. Grant **Accessibility** when asked (*System Settings → Privacy & Security → Accessibility*).
    The app retries every second, so no restart is needed.
@@ -27,7 +29,7 @@ A **V** / **E** icon appears in the menu bar. **⌥Z** toggles Vietnamese/Englis
 
 ## Features
 
-| | OpenKey | OpenKey-Rul |
+| | OpenKey | RulKey |
 |---|---|---|
 | Telex, VNI, Unicode output | ✓ | ✓ |
 | Modern / classic tone placement (oà ↔ òa) | ✓ | ✓ |
@@ -48,8 +50,8 @@ Requirements: Apple Silicon Mac, Xcode command line tools, Rust (`rustup`), Pyth
 ```bash
 ./toolchain/setup.sh     # clone pinned Rul, apply the macOS backend patch, cargo build
 ./test.sh                # engine regression tests (keystrokes via stdin)
-./build.sh               # src/*.py -> build/openkey.rls -> build/OpenKey Rul.app
-open "build/OpenKey Rul.app"
+./build.sh               # src/*.py -> build/openkey.rls -> build/RulKey.app
+open "build/RulKey.app"
 ```
 
 `./build.sh --from-dist` compiles the checked-in `dist/openkey.rls` instead, without Python.
@@ -57,7 +59,7 @@ CI fails if `dist/openkey.rls` does not match what `src/` generates.
 
 ### Why a toolchain patch?
 
-Upstream Rul targets Linux. OpenKey-Rul needs the macOS backend added for this project: a Mach-O
+Upstream Rul targets Linux. RulKey needs the macOS backend added for this project: a Mach-O
 writer, the `aarch64-macos` target, `rul bundle` (Info.plist, ad-hoc signing, `--agent` menu-bar
 apps) and C callbacks (`ffi … lib="rulcb"`). Until that lands upstream it lives in
 [toolchain/rul-macos.patch](toolchain/rul-macos.patch), applied on top of the commit in
@@ -73,6 +75,7 @@ src/app.py             menu-bar app: NSStatusItem, CGEventTap, Unicode key event
 dist/openkey.rls       generated Rul assembly of the app (checked in)
 tests/cases.txt        engine cases (`input|expected`, leading `!` = VNI, `<` = backspace)
 toolchain/             pinned Rul commit + macOS backend patch + setup script
+assets/                app icon (assets/make_icon.py draws it with Pillow, no fonts)
 scripts/               release packaging, signing and notarization
 ```
 
@@ -98,7 +101,7 @@ events to `/tmp/openkey-rul.log`.
 ## Credits & license
 
 Inspired by [OpenKey](https://github.com/tuyenvm/OpenKey) by Tuyen Mai (GPL-3.0). This is an independent rewrite; no OpenKey source code is included.
-OpenKey-Rul is released under the [GNU GPL v3](LICENSE).
+RulKey is released under the [GNU GPL v3](LICENSE).
 
 ---
 
@@ -110,8 +113,8 @@ khoảng 80 KB.
 
 ### Cài đặt
 
-1. Tải `OpenKey-Rul-<phiên bản>.zip` ở [Releases](https://github.com/StinglessScript/openkey-rul/releases),
-   giải nén, chép **OpenKey Rul.app** vào `/Applications`.
+1. Tải `RulKey-<phiên bản>.zip` ở [Releases](https://github.com/StinglessScript/openkey-rul/releases),
+   giải nén, chép **RulKey.app** vào `/Applications`.
 2. Bản phát hành **chưa được Apple công chứng** (cần tài khoản Apple Developer trả phí, xem
    [docs/SIGNING.md](docs/SIGNING.md)) nên lần đầu macOS sẽ chặn. Mở app một lần, rồi vào
    *Cài đặt hệ thống → Quyền riêng tư & Bảo mật* bấm **Vẫn mở**, hoặc chạy lệnh `xattr` ở trên.

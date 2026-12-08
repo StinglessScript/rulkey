@@ -46,4 +46,4 @@ the zip to `notarytool`, staples the ticket and publishes the zip. No entitlemen
 the event tap relies on the user's Accessibility grant.
 
 Note: switching from ad-hoc to Developer ID changes the app's designated requirement, so users
-must re-enable OpenKey Rul in *Accessibility* once after updating.
+must re-enable RulKey in *Accessibility* once after updating.

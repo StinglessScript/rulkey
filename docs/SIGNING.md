@@ -41,7 +41,7 @@ Steps:
    certificate. Export it from Keychain Access as `.p12` with a password.
 3. Add the secrets above, then push a tag: `git tag v1.0.1 && git push origin v1.0.1`.
 
-`scripts/sign-and-package.sh` then re-signs with hardened runtime and a secure timestamp, submits
+`scripts/package.sh` then re-signs with hardened runtime and a secure timestamp, submits
 the zip to `notarytool`, staples the ticket and publishes the zip. No entitlements are needed:
 the event tap relies on the user's Accessibility grant.
 

@@ -1,7 +1,7 @@
-"""Builds build/openkey.rls: the RulKey menu-bar input method for macOS.
+"""Builds build/rulkey.rls: the RulKey menu-bar input method for macOS.
 
-    python3 src/app.py build/openkey.rls
-    rul bundle build/openkey.rls --name "RulKey" --id io.github.stinglessscript.openkey-rul --agent
+    python3 src/app.py build/rulkey.rls
+    rul bundle build/rulkey.rls --name "RulKey" --id io.github.stinglessscript.rulkey --agent
 
 Architecture (all of it compiled from Rul):
   * a CGEventTap on the session event stream calls `on_event`, a Rul function exported as a
@@ -17,7 +17,7 @@ Architecture (all of it compiled from Rul):
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.environ.get("RULC_DIR", os.path.join(os.path.dirname(__file__), "..", ".toolchain", "rulc")))
 from rulc import Program, select  # noqa: E402
 from engine import (build_engine, S_METHOD, S_MODERN, S_VIET, S_BS, S_OUTLEN,  # noqa: E402
                     S_NEWLEN, S_USER, TELEX, VNI)
@@ -26,7 +26,7 @@ from engine import (build_engine, S_METHOD, S_MODERN, S_VIET, S_BS, S_OUTLEN,  #
 S_TAP, S_SRC, S_BUTTON, S_STR_V, S_STR_E = S_USER, S_USER + 1, S_USER + 2, S_USER + 3, S_USER + 4
 S_LOGFD = S_USER + 5
 S_BFIX = S_USER + 6   # browser autocomplete fix
-DEBUG_LOG = os.environ.get("OPENKEY_DEBUG") == "1"
+DEBUG_LOG = os.environ.get("RULKEY_DEBUG") == "1"
 VERSION = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "VERSION")).read().strip()
 
 # CGEventFlags
@@ -35,7 +35,7 @@ KC_BACKSPACE, KC_Z = 51, 6
 EV_KEYDOWN = 10
 TAP_MASK = (1 << EV_KEYDOWN) | (1 << 1) | (1 << 3) | (1 << 25)  # keyDown, L/R mouseDown, otherMouseDown
 
-# US-ANSI virtual key codes -> ASCII (layout-independent like OpenKey)
+# US-ANSI virtual key codes -> ASCII (independent of the active keyboard layout)
 KEYS = {0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b",
         12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",
         22: "6", 23: "5", 25: "9", 26: "7", 28: "8", 29: "0", 31: "o", 32: "u", 34: "i", 35: "p",
@@ -63,8 +63,8 @@ TEXTS = {
     "tip": "RulKey: bộ gõ Tiếng Việt", "defmode": "kCFRunLoopDefaultMode",
     "trackmode": "NSEventTrackingRunLoopMode", "modalmode": "NSModalPanelRunLoopMode", "axprompt": "AXTrustedCheckOptionPrompt",
     "axurl": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-    "k_method": "OpenKeyRulInputMethod", "k_off": "OpenKeyRulVietOff", "k_old": "OpenKeyRulOldTone",
-    "k_nobfix": "OpenKeyRulNoBrowserFix",
+    "k_method": "RulKeyInputMethod", "k_off": "RulKeyVietOff", "k_old": "RulKeyOldTone",
+    "k_nobfix": "RulKeyNoBrowserFix",
 }
 ITEMS = ["viet", "telex", "vni", "modern", "bfix", "login", "perm", "quit"]
 
@@ -232,7 +232,7 @@ def build():
             f.store(ST, S_TAP, tap)
             f.do(msg(O("I:perm"), "setTitle:", T("about")))
 
-    # debug: one line of four 16-digit hex numbers per event to /tmp/openkey-rul.log
+    # debug: one line of four 16-digit hex numbers per event to /tmp/rulkey.log
     with p.func("log4", ["a", "b", "c", "d"], ret=None) as f:
         vals = f.args
         pos = f.var("pos")
@@ -362,7 +362,7 @@ def build():
         f.do(axTrusted(opts))
         f.store(ST, S_SRC, srcCreate(-1))                    # kCGEventSourceStatePrivate
         if DEBUG_LOG:
-            f.store(ST, S_LOGFD, creat(p.cstr("/tmp/openkey-rul.log"), 0o644))
+            f.store(ST, S_LOGFD, creat(p.cstr("/tmp/rulkey.log"), 0o644))
         f.do(F["try_tap"]())
         f.do(pool_pop(pool))
         # event loop
@@ -419,7 +419,7 @@ def build():
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "build/openkey.rls"
+    out = sys.argv[1] if len(sys.argv) > 1 else "build/rulkey.rls"
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w") as fh:
         fh.write(build())

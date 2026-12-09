@@ -8,7 +8,7 @@ prints the final screen as UTF-8.
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+sys.path.insert(0, os.environ.get("RULC_DIR", os.path.join(os.path.dirname(__file__), "..", ".toolchain", "rulc")))
 from rulc import Program  # noqa: E402
 from engine import build_engine, S_METHOD, S_MODERN, S_BS, S_OUTLEN, S_NEWLEN, VNI  # noqa: E402
 

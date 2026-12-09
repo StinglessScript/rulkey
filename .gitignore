@@ -1,5 +1,4 @@
 build/
-toolchain/rul/
+.toolchain/
 .DS_Store
-*.zip
-*.dmg
+__pycache__/

@@ -31,15 +31,15 @@ double key to undo (`ass` → `as`) · English words left alone and restored (`t
 ## Source
 
 ```
-src/engine.py        Telex/VNI engine
-src/app.py           menu-bar app: status item, event tap, Unicode key output
-src/engine_test.py   test harness (keys on stdin -> text)
+src/engine.rul        Telex/VNI engine
+src/app.rul           menu-bar app: status item, event tap, Unicode key output
+src/engine_test.rul   test harness (keys on stdin -> text)
 tests/cases.txt      test cases
 ```
 
-The code is written with [rulc](https://github.com/StinglessScript/rulc), a small Python DSL
-that compiles to Rul assembly; rulc also carries the macOS backend for the Rul compiler.
-Python is only used at build time.
+The app is written in `.rul`, a small structured language compiled to Rul assembly by
+[rulc](https://github.com/StinglessScript/rulc), which also carries the macOS backend for the
+Rul compiler. Python 3 is needed only to run rulc at build time.
 
 ## Build
 
@@ -51,7 +51,7 @@ make test     # engine tests
 make build    # -> build/RulKey.app
 ```
 
-Debug log: `RULKEY_DEBUG=1 make build` writes key events to `/tmp/rulkey.log`.
+Debug log: run the app with `RULKEY_DEBUG=1` to write key events to `/tmp/rulkey.log`.
 
 ## License
 

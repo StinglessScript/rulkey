@@ -1,0 +1,451 @@
+// RulKey Vietnamese input engine (Telex + VNI).
+//
+// The current word is kept in BUF as composed characters, one i64 each:
+//   bits 0..7   base   ASCII lowercase letter (or digit / other literal)
+//   bits 8..11  mod    0 none, 1 hat (â ê ô), 2 breve (ă), 3 horn (ơ ư), 4 stroke (đ)
+//   bits 12..15 tone   0 none, 1 sắc, 2 huyền, 3 hỏi, 4 ngã, 5 nặng
+//   bit  16     upper  capital letter
+//   bit  17     ư typed as a lone Telex 'w' (so 'ww' gives back 'w')
+//   bit  18     ơ horned automatically after ư (a following w/7 confirms instead of undoing)
+//
+// Every key: snapshot the rendered word, apply the key (transform or append), re-place the
+// tone mark, render again and diff. The caller then lets the original key through (pure
+// append) or sends S_BS backspaces followed by NEW[S_OUTLEN..S_NEWLEN).
+
+const MOD_HAT = 1;
+const MOD_BREVE = 2;
+const MOD_HORN = 3;
+const MOD_STROKE = 4;
+const TELEX = 0;
+const VNI = 1;
+const MAXW = 30;
+const MAXRAW = 40;
+
+// state slots in ST
+const S_LEN = 0;
+const S_VIET = 1;
+const S_METHOD = 2;
+const S_RAW = 3;          // word contains non-letters: no more transformations
+const S_VS = 4;           // vowel cluster [S_VS, S_VE)
+const S_VE = 5;
+const S_VALID = 6;        // word is a valid Vietnamese syllable so far
+const S_OLDLEN = 7;
+const S_NEWLEN = 8;
+const S_BS = 9;           // backspaces to send
+const S_OUTLEN = 10;      // NEW[S_OUTLEN..S_NEWLEN) is the text to send
+const S_MODERN = 11;      // modern tone placement (oà, uý)
+const S_RAWLEN = 12;
+const S_CHANGED = 13;     // a key transformed the word
+const S_NORESTORE = 14;   // never restore the raw keys for this word
+const S_USER = 16;        // first slot free for the host application
+
+region BUF: i64[32];
+region RAWK: i64[40];     // raw keystrokes of the word (for restoring English words)
+region ST: i64[32];
+region OLD: i64[48];
+region NEW: i64[48];
+
+// code points by [upper][vowel row][tone]
+data CP: i64 = "aáàảãạăắằẳẵặâấầẩẫậeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵAÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬEÉÈẺẼẸÊẾỀỂỄỆIÍÌỈĨỊOÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢUÚÙỦŨỤƯỨỪỬỮỰYÝỲỶỸỴ";
+
+// syllable parts, letters packed little-endian ('ngh' = n | g<<8 | h<<16)
+data INITIALS: i64 = [0, 'b', 'c', 'ch', 'd', 'g', 'gh', 'gi', 'h', 'k', 'kh', 'l', 'm', 'n',
+    'ng', 'ngh', 'nh', 'p', 'ph', 'qu', 'r', 's', 't', 'th', 'tr', 'v', 'x'];
+data FINALS: i64 = [0, 'c', 'ch', 'm', 'n', 'ng', 'nh', 'p', 't'];
+// vowel clusters by base letter (ă â -> a, ê -> e, ô ơ -> o, ư -> u)
+data CLUSTERS: i64 = ['a', 'e', 'i', 'o', 'u', 'y', 'ai', 'ao', 'au', 'ay', 'eo', 'eu', 'ia',
+    'ie', 'iu', 'oa', 'oe', 'oi', 'oo', 'ua', 'ue', 'ui', 'uo', 'uu', 'uy', 'ye', 'oai', 'oay',
+    'oeo', 'uay', 'uoi', 'uou', 'uya', 'uye', 'uyu', 'ieu', 'yeu', 'uau'];
+
+fn base(ch) -> i64 { return ch & 255; }
+fn mod(ch) -> i64 { return (ch >> 8) & 15; }
+fn tone(ch) -> i64 { return (ch >> 12) & 15; }
+fn upper(ch) -> i64 { return (ch >> 16) & 1; }
+fn with_mod(ch, m) -> i64 { return (ch & ~0xF00) | (m << 8); }
+fn with_tone(ch, t) -> i64 { return (ch & ~0xF000) | (t << 12); }
+
+fn is_vowel(b) -> i64 {
+    return b == 'a' || b == 'e' || b == 'i' || b == 'o' || b == 'u' || b == 'y';
+}
+
+// row of CP for a base letter + mod, or -1
+fn vowel_row(b, m) -> i64 {
+    if b == 'a' { return m == 0 ? 0 : m == MOD_BREVE ? 1 : m == MOD_HAT ? 2 : -1; }
+    if b == 'e' { return m == 0 ? 3 : m == MOD_HAT ? 4 : -1; }
+    if b == 'i' { return m == 0 ? 5 : -1; }
+    if b == 'o' { return m == 0 ? 6 : m == MOD_HAT ? 7 : m == MOD_HORN ? 8 : -1; }
+    if b == 'u' { return m == 0 ? 9 : m == MOD_HORN ? 10 : -1; }
+    if b == 'y' { return m == 0 ? 11 : -1; }
+    return -1;
+}
+
+// composed character -> Unicode code point
+fn render(ch) -> i64 {
+    let b = base(ch);
+    let m = mod(ch);
+    let u = upper(ch);
+    if b == 'd' && m == MOD_STROKE { return u ? 0x110 : 0x111; }
+    if b >= 'a' && b <= 'z' {
+        let row = vowel_row(b, m);
+        if row >= 0 { return CP[(u * 12 + row) * 6 + tone(ch)]; }
+        return u ? b - 32 : b;
+    }
+    return b;
+}
+
+fn reset() {
+    ST[S_LEN] = 0;
+    ST[S_RAW] = 0;
+    ST[S_RAWLEN] = 0;
+    ST[S_CHANGED] = 0;
+    ST[S_NORESTORE] = 0;
+}
+
+fn append(c, caps) {
+    let n = ST[S_LEN];
+    if n >= MAXW {
+        reset();
+        n = 0;
+    }
+    BUF[n] = c | (caps << 16);
+    ST[S_LEN] = n + 1;
+    if c < 'a' || c > 'z' { ST[S_RAW] = 1; }
+}
+
+fn backspace() {
+    let n = ST[S_LEN];
+    ST[S_NORESTORE] = 1;              // keystrokes no longer map to the text
+    if n > 0 { ST[S_LEN] = n - 1; }
+    if n <= 1 { reset(); }
+}
+
+// bases of BUF[a..b) packed like the syllable tables (đ counts as d)
+fn pack_range(a, b) -> i64 {
+    let v = 0;
+    let i = a;
+    while i < b {
+        v |= base(BUF[i]) << ((i - a) * 8);
+        i += 1;
+    }
+    return v;
+}
+
+// table: 0 = INITIALS, 1 = FINALS, 2 = CLUSTERS
+fn in_table(table, key) -> i64 {
+    let i = 0;
+    if table == 0 {
+        while i < len(INITIALS) { if INITIALS[i] == key { return 1; } i += 1; }
+    }
+    if table == 1 {
+        while i < len(FINALS) { if FINALS[i] == key { return 1; } i += 1; }
+    }
+    if table == 2 {
+        while i < len(CLUSTERS) { if CLUSTERS[i] == key { return 1; } i += 1; }
+    }
+    return 0;
+}
+
+// vowel cluster [S_VS, S_VE) and syllable validity of the current word
+fn bounds() {
+    let n = ST[S_LEN];
+    let i = 0;
+    while i < n && !is_vowel(base(BUF[i])) { i += 1; }
+    let b0 = n > 0 ? base(BUF[0]) : 0;
+    if i == 1 && b0 == 'q' && n > 1 && base(BUF[1]) == 'u' { i = 2; }                 // qu
+    if i == 1 && b0 == 'g' && n > 2 && base(BUF[1]) == 'i' && is_vowel(base(BUF[2])) { i = 2; }  // gi
+    let vs = i;
+    while i < n && is_vowel(base(BUF[i])) { i += 1; }
+    let ve = i;
+    let ok = ve - vs <= 3;
+    // no second vowel cluster after the finals
+    let j = ve;
+    while j < n {
+        if is_vowel(base(BUF[j])) { ok = 0; }
+        j += 1;
+    }
+    // initial consonant: everything before the vowels ('qu' / 'gi' included)
+    let ini = vs == ve ? n : vs;
+    if ok { ok = ini <= 3 && in_table(0, pack_range(0, ini)); }
+    if ok && vs < ve { ok = in_table(2, pack_range(vs, ve)); }
+    if ok && vs < ve { ok = n - ve <= 2 && in_table(1, pack_range(ve, n)); }
+    ST[S_VS] = vs;
+    ST[S_VE] = ve;
+    ST[S_VALID] = ok;
+}
+
+// where the tone mark goes (call bounds() first); -1 if there is no vowel
+fn tone_pos() -> i64 {
+    let vs = ST[S_VS];
+    let ve = ST[S_VE];
+    let k = ve - vs;
+    if k <= 0 { return -1; }
+    // the last vowel carrying a hat / breve / horn wins
+    let i = ve - 1;
+    while i >= vs {
+        let m = mod(BUF[i]);
+        if m >= 1 && m <= 3 { return i; }
+        i -= 1;
+    }
+    if k == 1 { return vs; }
+    if k == 3 { return vs + 1; }
+    // two vowels
+    if ve < ST[S_LEN] { return vs + 1; }
+    let b1 = base(BUF[vs]);
+    let b2 = base(BUF[vs + 1]);
+    if ST[S_MODERN] == 1 && ((b1 == 'o' && (b2 == 'a' || b2 == 'e')) || (b1 == 'u' && b2 == 'y')) {
+        return vs + 1;
+    }
+    return vs;
+}
+
+fn word_tone() -> i64 {
+    let i = 0;
+    while i < ST[S_LEN] {
+        if tone(BUF[i]) != 0 { return tone(BUF[i]); }
+        i += 1;
+    }
+    return 0;
+}
+
+fn clear_tones() {
+    let i = 0;
+    while i < ST[S_LEN] {
+        BUF[i] = with_tone(BUF[i], 0);
+        i += 1;
+    }
+}
+
+fn retone() {
+    if ST[S_RAW] != 0 { return; }
+    bounds();
+    if !ST[S_VALID] { return; }
+    let t = word_tone();
+    if t == 0 { return; }
+    let pos = tone_pos();
+    if pos >= 0 {
+        clear_tones();
+        BUF[pos] = with_tone(BUF[pos], t);
+    }
+}
+
+// render the word into OLD (dst = 0) or NEW (dst = 1); returns its length
+fn render_word(dst) -> i64 {
+    let i = 0;
+    let n = ST[S_LEN];
+    while i < n {
+        let cp = render(BUF[i]);
+        if dst == 0 { OLD[i] = cp; } else { NEW[i] = cp; }
+        i += 1;
+    }
+    return n;
+}
+
+// index of the last vowel of the cluster with base b, or -1
+fn find_back(b) -> i64 {
+    let i = ST[S_VE] - 1;
+    while i >= ST[S_VS] {
+        if base(BUF[i]) == b { return i; }
+        i -= 1;
+    }
+    return -1;
+}
+
+// a repeated mark key undoes the mark and is typed literally ('ass' -> 'as')
+fn undo_literal(c, caps) -> i64 {
+    append(c, caps);
+    ST[S_RAW] = 1;
+    ST[S_NORESTORE] = 1;              // the user chose the literal form explicitly
+    return 1;
+}
+
+fn apply_tone(t, c, caps) -> i64 {
+    if !ST[S_VALID] || ST[S_VE] <= ST[S_VS] { return 0; }
+    let cur = word_tone();
+    clear_tones();
+    if t == 0 { return cur != 0; }
+    if cur == t { return undo_literal(c, caps); }
+    let pos = tone_pos();
+    BUF[pos] = with_tone(BUF[pos], t);
+    return 1;
+}
+
+fn apply_hat(b, c, caps) -> i64 {
+    if !ST[S_VALID] { return 0; }
+    let i = find_back(b);
+    if i < 0 { return 0; }
+    let ch = BUF[i];
+    if mod(ch) == MOD_HAT {
+        BUF[i] = with_mod(ch, 0);
+        return undo_literal(c, caps);
+    }
+    BUF[i] = with_mod(ch, MOD_HAT);
+    return 1;
+}
+
+fn apply_breve(c, caps) -> i64 {
+    if !ST[S_VALID] { return 0; }
+    let i = find_back('a');
+    if i < 0 { return 0; }
+    let ch = BUF[i];
+    if mod(ch) == MOD_BREVE {
+        BUF[i] = with_mod(ch, 0);
+        return undo_literal(c, caps);
+    }
+    BUF[i] = with_mod(ch, MOD_BREVE);
+    return 1;
+}
+
+// horn: 'uo' pair -> ươ, else the last o/u; a Telex 'w' on its own -> ư
+fn apply_horn(c, caps, a_ok) -> i64 {
+    if !ST[S_VALID] { return 0; }
+    let vs = ST[S_VS];
+    let ve = ST[S_VE];
+    let k = vs;
+    while k < ve - 1 {
+        if base(BUF[k]) == 'u' && base(BUF[k + 1]) == 'o' {
+            if mod(BUF[k + 1]) == MOD_HORN && (BUF[k + 1] >> 18) & 1 {
+                BUF[k + 1] = BUF[k + 1] & ~(1 << 18);      // ơ came from ư + o: just confirm
+                return 1;
+            }
+            if mod(BUF[k]) == MOD_HORN && mod(BUF[k + 1]) == MOD_HORN {
+                BUF[k] = with_mod(BUF[k], 0);
+                BUF[k + 1] = with_mod(BUF[k + 1], 0);
+                return undo_literal(c, caps);
+            }
+            BUF[k] = with_mod(BUF[k], MOD_HORN);
+            BUF[k + 1] = with_mod(BUF[k + 1], MOD_HORN);
+            return 1;
+        }
+        k += 1;
+    }
+    let i = ve - 1;
+    while i >= vs {
+        let b = base(BUF[i]);
+        if b == 'a' && a_ok { return apply_breve(c, caps); }
+        if b == 'o' || b == 'u' {
+            let ch = BUF[i];
+            if mod(ch) == MOD_HORN && (ch >> 17) & 1 {
+                BUF[i] = 'w' | (upper(ch) << 16);          // 'ww': back to a literal w
+                ST[S_RAW] = 1;
+                return 1;
+            }
+            if mod(ch) == MOD_HORN {
+                BUF[i] = with_mod(ch, 0);
+                return undo_literal(c, caps);
+            }
+            BUF[i] = with_mod(ch, MOD_HORN);
+            return 1;
+        }
+        i -= 1;
+    }
+    if c == 'w' && vs == ve && ve == ST[S_LEN] {           // Telex w -> ư
+        append('u', caps);
+        let n = ST[S_LEN] - 1;
+        BUF[n] = with_mod(BUF[n], MOD_HORN) | (1 << 17);
+        return 1;
+    }
+    return 0;
+}
+
+fn apply_stroke(c, caps) -> i64 {
+    if !ST[S_VALID] || ST[S_LEN] == 0 { return 0; }
+    let ch = BUF[0];
+    if base(ch) != 'd' { return 0; }
+    if mod(ch) == MOD_STROKE {
+        BUF[0] = with_mod(ch, 0);
+        return undo_literal(c, caps);
+    }
+    BUF[0] = with_mod(ch, MOD_STROKE);
+    return 1;
+}
+
+fn telex(c, caps) -> i64 {
+    if c == 's' { return apply_tone(1, c, caps); }
+    if c == 'f' { return apply_tone(2, c, caps); }
+    if c == 'r' { return apply_tone(3, c, caps); }
+    if c == 'x' { return apply_tone(4, c, caps); }
+    if c == 'j' { return apply_tone(5, c, caps); }
+    if c == 'z' { return apply_tone(0, c, caps); }
+    if c == 'a' || c == 'e' || c == 'o' { return apply_hat(c, c, caps); }
+    if c == 'w' { return apply_horn(c, caps, 1); }
+    if c == 'd' { return apply_stroke(c, caps); }
+    return 0;
+}
+
+fn vni(c, caps) -> i64 {
+    if c >= '1' && c <= '5' { return apply_tone(c - '0', c, caps); }
+    if c == '0' { return apply_tone(0, c, caps); }
+    if c == '6' {
+        let r = apply_hat('a', c, caps);
+        if r == 0 { r = apply_hat('e', c, caps); }
+        if r == 0 { r = apply_hat('o', c, caps); }
+        return r;
+    }
+    if c == '7' { return apply_horn(c, caps, 0); }
+    if c == '8' { return apply_breve(c, caps); }
+    if c == '9' { return apply_stroke(c, caps); }
+    return 0;
+}
+
+// Main entry. Returns 0 = let the key through,
+// 1 = send S_BS backspaces + NEW[S_OUTLEN..S_NEWLEN).
+fn process_key(c, caps) -> i64 {
+    if ST[S_LEN] >= MAXW { reset(); }
+    let rl = ST[S_RAWLEN];
+    if rl < MAXRAW {
+        RAWK[rl] = c | (caps << 16);
+        ST[S_RAWLEN] = rl + 1;
+    } else {
+        ST[S_NORESTORE] = 1;
+    }
+    let oldn = render_word(0);
+    let handled = 0;
+    if ST[S_RAW] == 0 {
+        bounds();
+        handled = ST[S_METHOD] == TELEX ? telex(c, caps) : vni(c, caps);
+    }
+    if handled == 0 {
+        append(c, caps);
+        // ư followed by o -> ươ (người, được)
+        let n = ST[S_LEN];
+        if c == 'o' && n >= 2 && ST[S_RAW] == 0 {
+            let prev = BUF[n - 2];
+            if base(prev) == 'u' && mod(prev) == MOD_HORN {
+                BUF[n - 1] = with_mod(BUF[n - 1], MOD_HORN) | (1 << 18);
+            }
+        }
+    } else {
+        ST[S_CHANGED] = 1;
+    }
+    retone();
+    let newn = render_word(1);
+    let pfx = 0;
+    while pfx < oldn && pfx < newn && OLD[pfx] == NEW[pfx] { pfx += 1; }
+    ST[S_OLDLEN] = oldn;
+    ST[S_NEWLEN] = newn;
+    ST[S_BS] = oldn - pfx;
+    ST[S_OUTLEN] = pfx;
+    let lit = caps && c >= 'a' && c <= 'z' ? c - 32 : c;
+    if oldn == pfx && newn - pfx == 1 && NEW[pfx] == lit { return 0; }
+    return 1;
+}
+
+// At a word boundary: if the word was transformed but is not Vietnamese, prepare to replace
+// it with the raw keystrokes (S_BS backspaces + NEW[0..S_NEWLEN)), reset, and return 1.
+fn restore() -> i64 {
+    if ST[S_CHANGED] == 0 || ST[S_NORESTORE] == 1 || ST[S_LEN] == 0 { return 0; }
+    bounds();
+    if ST[S_VALID] { return 0; }
+    let n = ST[S_RAWLEN];
+    let i = 0;
+    while i < n {
+        let k = RAWK[i];
+        NEW[i] = (k >> 16) & 1 ? (k & 255) - 32 : k & 255;
+        i += 1;
+    }
+    ST[S_BS] = ST[S_LEN];
+    ST[S_OUTLEN] = 0;
+    ST[S_NEWLEN] = n;
+    reset();
+    return 1;
+}

@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 . scripts/env.sh
 mkdir -p build
-python3 src/engine_test.py build/engine_test.rls >/dev/null
+"$RULC" src/engine_test.rul -o build/engine_test.rls
 (cd build && "$RUL" build engine_test.rls >/dev/null)
 fail=0
 while IFS='|' read -r input expect; do

@@ -31,19 +31,20 @@ double key to undo (`ass` → `as`) · English words left alone and restored (`t
 ## Source
 
 ```
-src/engine.rul        Telex/VNI engine
-src/app.rul           menu-bar app: status item, event tap, Unicode key output
-src/engine_test.rul   test harness (keys on stdin -> text)
-tests/cases.txt      test cases
+src/rulkey.rls          the app: Telex/VNI engine + menu bar, event tap, Unicode key output
+tests/engine_test.rls   test harness (keys on stdin -> text)
+tests/cases.txt         test cases
 ```
 
-The app is written in `.rul`, a small structured language compiled to Rul assembly by
-[rulc](https://github.com/StinglessScript/rulc), which also carries the macOS backend for the
-Rul compiler. Python 3 is needed only to run rulc at build time.
+RulKey is written directly in Rul assembly (`.rls`), the way [Rul](https://rul-lang.org/)
+intends: there is no higher-level source language, the program is authored (by AI) as SSA
+nodes with proofs, and humans audit it with `rul decompile` / `rul trace`. Each function in
+the `.rls` is marked with a `# fn name(params)` comment. The macOS backend for the Rul
+compiler comes from [rulc](https://github.com/StinglessScript/rulc).
 
 ## Build
 
-Apple Silicon Mac, Rust (`rustup`), Python 3.
+Apple Silicon Mac, Rust (`rustup`).
 
 ```bash
 make setup    # fetch + build the tools (rulc, rul) into .toolchain/, once
